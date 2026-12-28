@@ -391,8 +391,6 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
     }
 Usa el código con precaución.
 
-FacuAnuncios.java — Parte 4 de 4
-
 java
     public void abrirMenuPrincipal(Player jugador) {
         editandoAnuncio.remove(jugador.getUniqueId());
