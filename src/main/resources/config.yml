@@ -1,0 +1,9 @@
+formato:
+  prefijo: "&8[&6&lFACUMC&8] &r"
+  lineas-decorativas: true
+  linea: "&8&m----------------------------------------"
+  sonido: "ENTITY_EXPERIENCE_ORB_PICKUP"
+
+automaticos:
+  activado: true
+  intervalo-segundos: 300
