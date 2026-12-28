@@ -18,10 +18,9 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: 'maven'
 
       - name: Compilar con Maven
-        run: mvn clean package
+        run: mvn package
 
       - name: Subir archivo JAR compilado
         uses: actions/upload-artifact@v4
