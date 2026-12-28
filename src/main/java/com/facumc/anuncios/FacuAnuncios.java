@@ -12,7 +12,6 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -29,15 +28,19 @@ import org.jetbrains.annotations.NotNull;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listener {
 
-    private File archivoAnuncios;
-    private FileConfiguration configAnuncios;
+    private File carpetaAnuncios;
+    private final Map<String, FileConfiguration> anunciosCargados = new LinkedHashMap<>();
+    private final Map<String, File> archivosAnuncios = new HashMap<>();
+
     private BukkitTask tareaAnuncios;
     private int indiceActual = 0;
 
@@ -46,14 +49,14 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        cargarArchivoAnuncios();
+        cargarCarpetaAnuncios();
         getServer().getPluginManager().registerEvents(this, this);
 
         registrarComando("anuncios");
         registrarComando("anuncio");
 
         iniciarAnunciosAutomaticos();
-        getLogger().info("FacuAnuncios activado correctamente!");
+        getLogger().info("FacuAnuncios activado correctamente! Anuncios cargados: " + anunciosCargados.size());
     }
 
     @Override
@@ -70,19 +73,61 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         }
     }
 
-    public void cargarArchivoAnuncios() {
-        archivoAnuncios = new File(getDataFolder(), "anuncios.yml");
-        if (!archivoAnuncios.exists()) {
-            saveResource("anuncios.yml", false);
+    public void cargarCarpetaAnuncios() {
+        anunciosCargados.clear();
+        archivosAnuncios.clear();
+
+        carpetaAnuncios = new File(getDataFolder(), "anuncios");
+        if (!carpetaAnuncios.exists()) {
+            carpetaAnuncios.mkdirs();
+            crearAnunciosDeEjemplo();
         }
-        configAnuncios = YamlConfiguration.loadConfiguration(archivoAnuncios);
+
+        File[] archivos = carpetaAnuncios.listFiles((dir, nombre) -> nombre.toLowerCase().endsWith(".yml"));
+        if (archivos != null) {
+            Arrays.sort(archivos);
+            for (File archivo : archivos) {
+                String id = archivo.getName().substring(0, archivo.getName().length() - 4);
+                FileConfiguration cfg = YamlConfiguration.loadConfiguration(archivo);
+                anunciosCargados.put(id, cfg);
+                archivosAnuncios.put(id, archivo);
+            }
+        }
     }
 
-    public void guardarArchivoAnuncios() {
+    private void crearAnunciosDeEjemplo() {
+        File ejemploChat = new File(carpetaAnuncios, "kits.yml");
+        FileConfiguration cfgChat = YamlConfiguration.loadConfiguration(ejemploChat);
+        cfgChat.set("activado", true);
+        cfgChat.set("tipo", "CHAT");
+        cfgChat.set("mundos", Arrays.asList("survival", "world"));
+        cfgChat.set("mensajes", List.of("&e¡Recuerda reclamar tus kits diarios usando &a/kits&e!"));
+
+        File ejemploBossBar = new File(carpetaAnuncios, "tienda.yml");
+        FileConfiguration cfgBoss = YamlConfiguration.loadConfiguration(ejemploBossBar);
+        cfgBoss.set("activado", true);
+        cfgBoss.set("tipo", "BOSSBAR");
+        cfgBoss.set("bossbar-color", "PURPLE");
+        cfgBoss.set("bossbar-duracion", 10);
+        cfgBoss.set("mundos", Arrays.asList("survival", "world"));
+        cfgBoss.set("mensajes", List.of("&d&lTIENDA FACUMC &8» &fConsigue rangos como &dFACUMC+ &fen &e/tienda"));
+
         try {
-            configAnuncios.save(archivoAnuncios);
+            cfgChat.save(ejemploChat);
+            cfgBoss.save(ejemploBossBar);
         } catch (IOException e) {
-            getLogger().severe("No se pudo guardar anuncios.yml: " + e.getMessage());
+            getLogger().severe("No se pudieron crear los anuncios de ejemplo: " + e.getMessage());
+        }
+    }
+
+    public void guardarAnuncio(String id) {
+        File archivo = archivosAnuncios.get(id);
+        FileConfiguration cfg = anunciosCargados.get(id);
+        if (archivo == null || cfg == null) return;
+        try {
+            cfg.save(archivo);
+        } catch (IOException e) {
+            getLogger().severe("No se pudo guardar el anuncio " + id + ".yml: " + e.getMessage());
         }
     }
 
@@ -99,14 +144,11 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         long ticks = Math.max(20L, segundos * 20L);
 
         tareaAnuncios = Bukkit.getScheduler().runTaskTimer(this, () -> {
-            ConfigurationSection seccion = configAnuncios.getConfigurationSection("anuncios");
-            if (seccion == null || Bukkit.getOnlinePlayers().isEmpty()) {
+            if (anunciosCargados.isEmpty() || Bukkit.getOnlinePlayers().isEmpty()) {
                 return;
             }
 
-            List<String> ids = new ArrayList<>(seccion.getKeys(false));
-            if (ids.isEmpty()) return;
-
+            List<String> ids = new ArrayList<>(anunciosCargados.keySet());
             if (indiceActual >= ids.size()) {
                 indiceActual = 0;
             }
@@ -118,19 +160,19 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         }, ticks, ticks);
     }
 
-   private void enviarAnuncioPorId(String id) {
-        String ruta = "anuncios." + id;
-        if (!configAnuncios.getBoolean(ruta + ".activado", true)) {
+       private void enviarAnuncioPorId(String id) {
+        FileConfiguration cfg = anunciosCargados.get(id);
+        if (cfg == null || !cfg.getBoolean("activado", true)) {
             return;
         }
 
-        List<String> lineas = configAnuncios.getStringList(ruta + ".mensajes");
+        List<String> lineas = cfg.getStringList("mensajes");
         if (lineas.isEmpty()) return;
 
-        List<String> mundosPermitidos = configAnuncios.getStringList(ruta + ".mundos");
+        List<String> mundosPermitidos = cfg.getStringList("mundos");
         if (mundosPermitidos.isEmpty()) return;
 
-        String tipo = configAnuncios.getString(ruta + ".tipo", "CHAT").toUpperCase();
+        String tipo = cfg.getString("tipo", "CHAT").toUpperCase();
         Sound sonido = obtenerSonido();
 
         List<Player> destinatarios = new ArrayList<>();
@@ -144,7 +186,7 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         if (destinatarios.isEmpty()) return;
 
         if (tipo.equals("BOSSBAR")) {
-            mostrarBossBar(ruta, lineas.get(0), destinatarios, sonido);
+            mostrarBossBar(cfg, lineas.get(0), destinatarios, sonido);
         } else {
             mostrarChat(lineas, destinatarios, sonido);
         }
@@ -177,9 +219,9 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         }
     }
 
-    private void mostrarBossBar(String ruta, String texto, List<Player> destinatarios, Sound sonido) {
-        String colorNombre = configAnuncios.getString(ruta + ".bossbar-color", "PURPLE").toUpperCase();
-        int duracionSegundos = Math.max(1, configAnuncios.getInt(ruta + ".bossbar-duracion", 10));
+    private void mostrarBossBar(FileConfiguration cfg, String texto, List<Player> destinatarios, Sound sonido) {
+        String colorNombre = cfg.getString("bossbar-color", "PURPLE").toUpperCase();
+        int duracionSegundos = Math.max(1, cfg.getInt("bossbar-duracion", 10));
 
         BossBar.Color barColor;
         try {
@@ -237,50 +279,53 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         editandoAnuncio.remove(jugador.getUniqueId());
         Inventory inv = Bukkit.createInventory(null, 54, color("&8Anuncios - Selecciona uno"));
 
-        ConfigurationSection seccion = configAnuncios.getConfigurationSection("anuncios");
-        if (seccion != null) {
-            int slot = 0;
-            for (String id : seccion.getKeys(false)) {
-                if (slot >= 54) break;
+        int slot = 0;
+        for (Map.Entry<String, FileConfiguration> entrada : anunciosCargados.entrySet()) {
+            if (slot >= 54) break;
+            String id = entrada.getKey();
+            FileConfiguration cfg = entrada.getValue();
 
-                boolean activado = configAnuncios.getBoolean("anuncios." + id + ".activado", true);
-                String tipo = configAnuncios.getString("anuncios." + id + ".tipo", "CHAT").toUpperCase();
-                List<String> mensajes = configAnuncios.getStringList("anuncios." + id + ".mensajes");
-                List<String> mundos = configAnuncios.getStringList("anuncios." + id + ".mundos");
+            boolean activado = cfg.getBoolean("activado", true);
+            String tipo = cfg.getString("tipo", "CHAT").toUpperCase();
+            List<String> mensajes = cfg.getStringList("mensajes");
+            List<String> mundos = cfg.getStringList("mundos");
 
-                Material icono = tipo.equals("BOSSBAR") ? Material.DRAGON_HEAD : (activado ? Material.WRITABLE_BOOK : Material.BOOK);
-                ItemStack item = new ItemStack(icono);
-                ItemMeta meta = item.getItemMeta();
-                meta.displayName(color("&e&lAnuncio: &f" + id));
+            Material icono = tipo.equals("BOSSBAR") ? Material.DRAGON_HEAD : (activado ? Material.WRITABLE_BOOK : Material.BOOK);
+            ItemStack item = new ItemStack(icono);
+            ItemMeta meta = item.getItemMeta();
+            meta.displayName(color("&e&lAnuncio: &f" + id));
 
-                List<Component> lore = new ArrayList<>();
-                lore.add(color("&7Estado: " + (activado ? "&aActivado" : "&cDesactivado")));
-                lore.add(color("&7Formato: " + (tipo.equals("BOSSBAR") ? "&dBarra del Dragón (BossBar)" : "&bChat")));
-                lore.add(color("&7Mundos activos: &b" + (mundos.isEmpty() ? "Ninguno" : String.join(", ", mundos))));
-                lore.add(Component.empty());
-                lore.add(color("&7Vista previa:"));
-                for (String linea : mensajes) {
-                    lore.add(color(" &8» &r" + linea));
-                }
-                lore.add(Component.empty());
-                lore.add(color("&aClic izquierdo: &7Elegir mundos"));
-                lore.add(color("&dClic derecho: &7Cambiar Chat / Barra Dragón"));
-                lore.add(color("&eShift + Clic: &7Activar / Desactivar"));
-
-                meta.lore(lore);
-                item.setItemMeta(meta);
-                inv.setItem(slot++, item);
+            List<Component> lore = new ArrayList<>();
+            lore.add(color("&7Archivo: &f" + id + ".yml"));
+            lore.add(color("&7Estado: " + (activado ? "&aActivado" : "&cDesactivado")));
+            lore.add(color("&7Formato: " + (tipo.equals("BOSSBAR") ? "&dBarra del Dragón (BossBar)" : "&bChat")));
+            lore.add(color("&7Mundos activos: &b" + (mundos.isEmpty() ? "Ninguno" : String.join(", ", mundos))));
+            lore.add(Component.empty());
+            lore.add(color("&7Vista previa:"));
+            for (String linea : mensajes) {
+                lore.add(color(" &8» &r" + linea));
             }
+            lore.add(Component.empty());
+            lore.add(color("&aClic izquierdo: &7Elegir mundos"));
+            lore.add(color("&dClic derecho: &7Cambiar Chat / Barra Dragón"));
+            lore.add(color("&eShift + Clic: &7Activar / Desactivar"));
+
+            meta.lore(lore);
+            item.setItemMeta(meta);
+            inv.setItem(slot++, item);
         }
 
         jugador.openInventory(inv);
     }
 
-      public void abrirMenuMundos(Player jugador, String idAnuncio) {
+        public void abrirMenuMundos(Player jugador, String idAnuncio) {
+        FileConfiguration cfg = anunciosCargados.get(idAnuncio);
+        if (cfg == null) return;
+
         editandoAnuncio.put(jugador.getUniqueId(), idAnuncio);
         Inventory inv = Bukkit.createInventory(null, 54, color("&8Mundos de: &6" + idAnuncio));
 
-        List<String> mundosActivos = configAnuncios.getStringList("anuncios." + idAnuncio + ".mundos");
+        List<String> mundosActivos = cfg.getStringList("mundos");
         int slot = 0;
 
         for (World mundo : Bukkit.getWorlds()) {
@@ -329,19 +374,20 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
 
         if (esMenuPrincipal) {
             String id = nombreItem.replace("§e§lAnuncio: §f", "").trim();
-            if (!configAnuncios.contains("anuncios." + id)) return;
+            FileConfiguration cfg = anunciosCargados.get(id);
+            if (cfg == null) return;
 
             if (event.isShiftClick()) {
-                boolean actual = configAnuncios.getBoolean("anuncios." + id + ".activado", true);
-                configAnuncios.set("anuncios." + id + ".activado", !actual);
-                guardarArchivoAnuncios();
+                boolean actual = cfg.getBoolean("activado", true);
+                cfg.set("activado", !actual);
+                guardarAnuncio(id);
                 jugador.playSound(jugador.getLocation(), Sound.UI_BUTTON_CLICK, 1f, 1f);
                 abrirMenuPrincipal(jugador);
             } else if (event.isRightClick()) {
-                String tipoActual = configAnuncios.getString("anuncios." + id + ".tipo", "CHAT").toUpperCase();
+                String tipoActual = cfg.getString("tipo", "CHAT").toUpperCase();
                 String nuevoTipo = tipoActual.equals("BOSSBAR") ? "CHAT" : "BOSSBAR";
-                configAnuncios.set("anuncios." + id + ".tipo", nuevoTipo);
-                guardarArchivoAnuncios();
+                cfg.set("tipo", nuevoTipo);
+                guardarAnuncio(id);
                 jugador.playSound(jugador.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.5f);
                 abrirMenuPrincipal(jugador);
             } else {
@@ -359,18 +405,19 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
             }
 
             String idAnuncio = editandoAnuncio.get(jugador.getUniqueId());
-            if (idAnuncio == null) return;
+            FileConfiguration cfg = anunciosCargados.get(idAnuncio);
+            if (idAnuncio == null || cfg == null) return;
 
             String nombreMundo = nombreItem.replace("§a§l", "").replace("§c§l", "").trim();
-            List<String> mundos = new ArrayList<>(configAnuncios.getStringList("anuncios." + idAnuncio + ".mundos"));
+            List<String> mundos = new ArrayList<>(cfg.getStringList("mundos"));
 
             boolean existia = mundos.removeIf(m -> m.equalsIgnoreCase(nombreMundo));
             if (!existia) {
                 mundos.add(nombreMundo);
             }
 
-            configAnuncios.set("anuncios." + idAnuncio + ".mundos", mundos);
-            guardarArchivoAnuncios();
+            cfg.set("mundos", mundos);
+            guardarAnuncio(idAnuncio);
 
             jugador.playSound(jugador.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.2f);
             abrirMenuMundos(jugador, idAnuncio);
@@ -389,10 +436,10 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         if (cmd.equals("anuncios")) {
             if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
                 reloadConfig();
-                cargarArchivoAnuncios();
+                cargarCarpetaAnuncios();
                 indiceActual = 0;
                 iniciarAnunciosAutomaticos();
-                sender.sendMessage(Component.text("config.yml y anuncios.yml recargados correctamente!", NamedTextColor.GREEN));
+                sender.sendMessage(Component.text("config.yml y carpeta anuncios/ recargados (" + anunciosCargados.size() + " anuncios)!", NamedTextColor.GREEN));
                 return true;
             }
 
