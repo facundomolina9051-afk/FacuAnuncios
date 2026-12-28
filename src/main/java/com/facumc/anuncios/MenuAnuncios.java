@@ -1,14 +1,8 @@
 package com.facumc.anuncios;
 
-import org.bukkit.Material;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -80,7 +74,7 @@ public class MenuAnuncios implements Listener {
         jugador.openInventory(inv);
     }
 
-        public void abrirMenuMundos(Player jugador, String id) {
+    public void abrirMenuMundos(Player jugador, String id) {
         FileConfiguration cfg = gestor.getConfigAnuncio(id);
         if (cfg == null) return;
 
