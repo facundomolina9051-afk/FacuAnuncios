@@ -1,0 +1,20 @@
+name: FacuAnuncios
+version: '1.0'
+main: com.facumc.anuncios.FacuAnuncios
+api-version: '1.21'
+softdepend: [Multiverse-Core]
+commands:
+  anuncios:
+    description: Abre el menu para configurar en que mundos salen los anuncios o recarga el plugin
+    aliases: [facuanuncios]
+    usage: /anuncios [reload]
+    permission: facuanuncios.admin
+  anuncio:
+    description: Envia un anuncio rapido al chat global
+    aliases: [bc, broadcast]
+    usage: /anuncio <mensaje>
+    permission: facuanuncios.admin
+permissions:
+  facuanuncios.admin:
+    description: Permite abrir el menu de anuncios y recargar archivos
+    default: op
