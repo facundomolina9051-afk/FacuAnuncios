@@ -73,7 +73,7 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         }
     }
 
-    public void cargarCarpetaAnuncios() {
+       public void cargarCarpetaAnuncios() {
         anunciosCargados.clear();
         archivosAnuncios.clear();
 
@@ -160,7 +160,7 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         }, ticks, ticks);
     }
 
-       private void enviarAnuncioPorId(String id) {
+      private void enviarAnuncioPorId(String id) {
         FileConfiguration cfg = anunciosCargados.get(id);
         if (cfg == null || !cfg.getBoolean("activado", true)) {
             return;
@@ -275,6 +275,125 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         return LegacyComponentSerializer.legacyAmpersand().deserialize(texto);
     }
 
+        private void enviarAnuncioPorId(String id) {
+        FileConfiguration cfg = anunciosCargados.get(id);
+        if (cfg == null || !cfg.getBoolean("activado", true)) {
+            return;
+        }
+
+        List<String> lineas = cfg.getStringList("mensajes");
+        if (lineas.isEmpty()) return;
+
+        List<String> mundosPermitidos = cfg.getStringList("mundos");
+        if (mundosPermitidos.isEmpty()) return;
+
+        String tipo = cfg.getString("tipo", "CHAT").toUpperCase();
+        Sound sonido = obtenerSonido();
+
+        List<Player> destinatarios = new ArrayList<>();
+        for (Player jugador : Bukkit.getOnlinePlayers()) {
+            String mundoJugador = jugador.getWorld().getName();
+            if (mundosPermitidos.stream().anyMatch(m -> m.equalsIgnoreCase(mundoJugador))) {
+                destinatarios.add(jugador);
+            }
+        }
+
+        if (destinatarios.isEmpty()) return;
+
+        if (tipo.equals("BOSSBAR")) {
+            mostrarBossBar(cfg, lineas.get(0), destinatarios, sonido);
+        } else {
+            mostrarChat(lineas, destinatarios, sonido);
+        }
+    }
+
+    private void mostrarChat(List<String> lineas, List<Player> destinatarios, Sound sonido) {
+        String prefijo = getConfig().getString("formato.prefijo", "&8[&6&lFACUMC&8] &r");
+        boolean usarDecoracion = getConfig().getBoolean("formato.lineas-decorativas", true);
+        String lineaDecorativa = getConfig().getString("formato.linea", "&8&m----------------------------------------");
+
+        for (Player jugador : destinatarios) {
+            if (usarDecoracion) {
+                jugador.sendMessage(Component.empty());
+                jugador.sendMessage(color(lineaDecorativa));
+            }
+
+            for (int i = 0; i < lineas.size(); i++) {
+                String texto = (i == 0 ? prefijo : "") + lineas.get(i);
+                jugador.sendMessage(color(texto));
+            }
+
+            if (usarDecoracion) {
+                jugador.sendMessage(color(lineaDecorativa));
+                jugador.sendMessage(Component.empty());
+            }
+
+            if (sonido != null) {
+                jugador.playSound(jugador.getLocation(), sonido, 1.0f, 1.0f);
+            }
+        }
+    }
+
+    private void mostrarBossBar(FileConfiguration cfg, String texto, List<Player> destinatarios, Sound sonido) {
+        String colorNombre = cfg.getString("bossbar-color", "PURPLE").toUpperCase();
+        int duracionSegundos = Math.max(1, cfg.getInt("bossbar-duracion", 10));
+
+        BossBar.Color barColor;
+        try {
+            barColor = BossBar.Color.valueOf(colorNombre);
+        } catch (IllegalArgumentException e) {
+            barColor = BossBar.Color.PURPLE;
+        }
+
+        BossBar barra = BossBar.bossBar(color(texto), 1.0f, barColor, BossBar.Overlay.PROGRESS);
+
+        for (Player jugador : destinatarios) {
+            jugador.showBossBar(barra);
+            if (sonido != null) {
+                jugador.playSound(jugador.getLocation(), sonido, 1.0f, 1.0f);
+            }
+        }
+
+        long totalTicks = duracionSegundos * 20L;
+        final long[] transcurrido = {0};
+
+        Bukkit.getScheduler().runTaskTimer(this, tarea -> {
+            transcurrido[0] += 2L;
+            float progreso = 1.0f - ((float) transcurrido[0] / (float) totalTicks);
+
+            if (progreso <= 0.0f) {
+                for (Player jugador : destinatarios) {
+                    if (jugador.isOnline()) {
+                        jugador.hideBossBar(barra);
+                    }
+                }
+                tarea.cancel();
+            } else {
+                barra.progress(Math.max(0.0f, Math.min(1.0f, progreso)));
+            }
+        }, 2L, 2L);
+    }
+
+    private Sound obtenerSonido() {
+        String nombreSonido = getConfig().getString("formato.sonido", "ENTITY_EXPERIENCE_ORB_PICKUP");
+        if (nombreSonido == null || nombreSonido.equalsIgnoreCase("NONE") || nombreSonido.isEmpty()) {
+            return null;
+        }
+        try {
+            return Sound.valueOf(nombreSonido.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private Component color(String texto) {
+        return LegacyComponentSerializer.legacyAmpersand().deserialize(texto);
+    }
+Usa el código con precaución.
+
+FacuAnuncios.java — Parte 4 de 4
+
+java
     public void abrirMenuPrincipal(Player jugador) {
         editandoAnuncio.remove(jugador.getUniqueId());
         Inventory inv = Bukkit.createInventory(null, 54, color("&8Anuncios - Selecciona uno"));
@@ -318,7 +437,7 @@ public class FacuAnuncios extends JavaPlugin implements CommandExecutor, Listene
         jugador.openInventory(inv);
     }
 
-        public void abrirMenuMundos(Player jugador, String idAnuncio) {
+    public void abrirMenuMundos(Player jugador, String idAnuncio) {
         FileConfiguration cfg = anunciosCargados.get(idAnuncio);
         if (cfg == null) return;
 
