@@ -74,7 +74,7 @@ public class MenuAnuncios implements Listener {
         jugador.openInventory(inv);
     }
 
-    public void abrirMenuMundos(Player jugador, String id) {
+        public void abrirMenuMundos(Player jugador, String id) {
         FileConfiguration cfg = gestor.getConfigAnuncio(id);
         if (cfg == null) return;
 
